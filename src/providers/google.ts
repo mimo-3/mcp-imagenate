@@ -1,16 +1,30 @@
-import { GoogleGenAI } from "@google/genai";
-import type { Background as GoogleBackground, GenerateContentConfig } from "@google/genai";
+import { Background as GoogleBackground, GoogleGenAI } from "@google/genai";
+import type { GenerateContentConfig } from "@google/genai";
 import type { GenerateParams, GenerateResult, ProviderRegistration } from "./types.js";
 
 type ContentPart =
   | { text: string }
   | { inlineData: { mimeType: string; data: string } };
 
-const NB3_MODEL_ID = "gemini-nano-banana-3";
-const TRANSPARENT_MODEL_IDS = new Set([NB3_MODEL_ID]);
+const models = {
+  "nano-banana-2": "gemini-3.1-flash-image-preview",
+  "nano-banana-2.1": "gemini-nano-banana-2.1",
+  "nano-banana-3": "gemini-nano-banana-3",
+  "nano-banana-pro": "gemini-3-pro-image-preview",
+};
+
+const modelCapabilities: NonNullable<ProviderRegistration["modelCapabilities"]> = {
+  "nano-banana-3": { supportsTransparentBackground: true, supports8K: true, maxInputImages: 14 },
+};
+
+const backgroundValues = {
+  transparent: GoogleBackground.TRANSPARENT,
+  opaque: GoogleBackground.OPAQUE,
+};
 
 export function createGoogleProvider(apiKey: string): ProviderRegistration {
-  const ai = new GoogleGenAI({ apiKey });
+  // Keep the v1beta endpoint used by SDK 2.31 for image generation.
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta" } });
 
   const generate = async (params: GenerateParams): Promise<GenerateResult> => {
     const contentParts: ContentPart[] = [];
@@ -38,13 +52,15 @@ export function createGoogleProvider(apiKey: string): ProviderRegistration {
     const responseModalities =
       params.mode === "image" ? ["IMAGE"] : ["TEXT", "IMAGE"];
 
+    const friendlyName = Object.entries(models).find(([, id]) => id === params.modelId)?.[0];
+    const supportsTransparency = friendlyName && modelCapabilities[friendlyName]?.supportsTransparentBackground;
     const config: GenerateContentConfig = {
       responseModalities,
       imageConfig: {
         imageSize: params.resolution,
         aspectRatio: params.aspectRatio,
-        ...(TRANSPARENT_MODEL_IDS.has(params.modelId) && params.background !== "auto"
-          ? { background: params.background as GoogleBackground }
+        ...(supportsTransparency && params.background !== "auto"
+          ? { background: backgroundValues[params.background] }
           : {}),
       },
       thinkingConfig: {
@@ -100,13 +116,8 @@ export function createGoogleProvider(apiKey: string): ProviderRegistration {
   };
 
   return {
-    models: {
-      "nano-banana-2": "gemini-3.1-flash-image-preview",
-      "nano-banana-2.1": "gemini-nano-banana-2.1",
-      "nano-banana-3": NB3_MODEL_ID,
-      "nano-banana-pro": "gemini-3-pro-image-preview",
-    },
-    modelCapabilities: { "nano-banana-3": { supportsTransparentBackground: true, supports8K: true, maxInputImages: 14 } },
+    models,
+    modelCapabilities,
     generate,
   };
 }
