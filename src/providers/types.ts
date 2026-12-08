@@ -8,7 +8,7 @@ export type Background = "auto" | "transparent" | "opaque";
 export interface GenerateParams {
   prompt: string;
   modelId: string;
-  resolution: "1K" | "2K" | "4K";
+  resolution: "1K" | "2K" | "4K" | "8K";
   aspectRatio: string;
   mode: "image" | "image_and_text";
   thinking: "none" | "auto";
@@ -27,6 +27,8 @@ export type ProviderFn = (params: GenerateParams) => Promise<GenerateResult>;
 
 export interface ProviderRegistration {
   models: Record<string, string>;
+  /** Per-model capability overrides, keyed by friendly name. */
+  modelCapabilities?: Record<string, { supportsTransparentBackground?: boolean; supports8K?: boolean; maxInputImages?: number }>;
   generate: ProviderFn;
   /**
    * How many input images the provider accepts. Callers use this to reject an
