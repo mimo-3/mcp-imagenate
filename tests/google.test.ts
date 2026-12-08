@@ -6,7 +6,7 @@ import { createGoogleProvider } from "../src/providers/google.js";
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
 
-it("preserves generateContent image inputs and settings with GenAI 2", async () => {
+it("preserves generateContent image inputs and settings", async () => {
   const calls: Array<{ contents: Content[]; generationConfig: GenerationConfig }> = [];
   globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
     calls.push(JSON.parse(String(init?.body)));
@@ -38,7 +38,9 @@ it("preserves generateContent image inputs and settings with GenAI 2", async () 
 
 it("sends native background only for NB3 and preserves JPEG responses", async () => {
   const calls: Array<{ generationConfig: { imageConfig: Record<string, unknown> } }> = [];
+  const urls: string[] = [];
   globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    urls.push(String(_url));
     calls.push(JSON.parse(String(init?.body)));
     return new Response(JSON.stringify({ candidates: [{ content: { parts: [
       { inlineData: { data: Buffer.from("jpeg").toString("base64"), mimeType: "image/jpeg" } },
@@ -54,5 +56,6 @@ it("sends native background only for NB3 and preserves JPEG responses", async ()
     const result = await provider.generate({ prompt: "cat", modelId, resolution: "1K", aspectRatio: "1:1", mode: "image", thinking: "auto", background });
     assert.equal(result.mimeType, "image/jpeg");
   }
-  assert.deepEqual(calls.map((call) => call.generationConfig.imageConfig.background), ["transparent", "opaque", undefined, undefined]);
+  assert.deepEqual(calls.map((call) => call.generationConfig.imageConfig.background), ["TRANSPARENT", "OPAQUE", undefined, undefined]);
+  assert.ok(urls.every((url) => new URL(url).pathname.startsWith("/v1beta/")));
 });
