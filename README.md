@@ -42,7 +42,7 @@ see [Tool: `generate_video`](#tool-generate_video).
 At low and medium quality, 2.6 uses about 3–4 times the image output tokens
 and costs about 3–4 times as much as 2.5; at high quality, costs are similar.
 
-These models and nano-banana-3 can return a transparent background — see
+gpt-image models and nano-banana-3 can return a transparent background — see
 [Transparent backgrounds](#transparent-backgrounds).
 
 ### BFL FLUX
@@ -181,7 +181,7 @@ cutting out a subject to place on a slide or over another image.
 OpenAI gpt-image models and nano-banana-3 support transparent output. Other
 models reject the request before it is sent. `"opaque"` requests a filled
 background on models that support it; `"auto"` leaves the choice to the model.
-Other providers ignore `"opaque"`.
+Models other than gpt-image and nano-banana-3 ignore `"opaque"`.
 
 ### Response
 
