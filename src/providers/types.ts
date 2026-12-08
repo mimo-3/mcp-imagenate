@@ -27,7 +27,10 @@ export type ProviderFn = (params: GenerateParams) => Promise<GenerateResult>;
 
 export interface ProviderRegistration {
   models: Record<string, string>;
-  /** Per-model capability overrides, keyed by friendly name. */
+  /**
+   * Capability overrides keyed by friendly model name. Values override the
+   * provider defaults when present; supports8K permits 8K resolution.
+   */
   modelCapabilities?: Record<string, { supportsTransparentBackground?: boolean; supports8K?: boolean; maxInputImages?: number }>;
   generate: ProviderFn;
   /**
