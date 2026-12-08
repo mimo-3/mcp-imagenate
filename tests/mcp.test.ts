@@ -29,6 +29,11 @@ it("publishes Zod tool schemas and validates inputs through MCP", { timeout: 10_
       assert.ok(properties.model.enum.includes(properties.model.default));
       assert.equal(properties.resolution.default, tool.name === "generate_image" ? "1K" : "720p");
 
+      if (tool.name === "generate_image") {
+        assert.ok((properties.resolution.enum as string[]).includes("8K"));
+        assert.match(String(properties.background.description), /nano-banana-3/);
+      }
+
       if (tool.name === "generate_video") {
         assert.equal(properties.durationSeconds.maximum, 15);
         assert.equal(properties.model.default, "gemini-omni-1.2-flash");
