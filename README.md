@@ -14,7 +14,10 @@ An MCP server for image generation using multiple providers: **Google Gemini**, 
 | ----------------- | -------------------------------- | ----------------------------------------- |
 | `nano-banana-2`   | `gemini-3.1-flash-image-preview` | Fast, high-volume generation              |
 | `nano-banana-2.1` | `gemini-nano-banana-2.1`         | Successor to Nano Banana 2 (1K/2K/4K only) |
+| `nano-banana-3`   | `gemini-nano-banana-3`           | 8K and native transparent backgrounds    |
 | `nano-banana-pro` | `gemini-3-pro-image-preview`     | Highest quality output                    |
+
+Nano Banana 3 accepts up to 14 reference images and supports 1K, 2K, 4K and 8K. Standard image prices are approximately $0.0336, $0.0504, $0.113 and $0.3402 respectively. Default output is JPEG; transparent output is PNG.
 
 ### Google Gemini Omni (video)
 
@@ -39,7 +42,7 @@ see [Tool: `generate_video`](#tool-generate_video).
 At low and medium quality, 2.6 uses about 3–4 times the image output tokens
 and costs about 3–4 times as much as 2.5; at high quality, costs are similar.
 
-These are the only models here that can return a transparent background — see
+These models and nano-banana-3 can return a transparent background — see
 [Transparent backgrounds](#transparent-backgrounds).
 
 ### BFL FLUX
@@ -158,10 +161,10 @@ Add to your `claude_desktop_config.json`:
 | -------------- | ------------------------------------------------------ | ----------------- | ----------------------------------------------------------------------------- |
 | `prompt`       | `string` (1-32,000 chars)                              | -                 | Text prompt describing the image                                              |
 | `model`        | see Models above                                       | `"gpt-image-2.6-flare"` | Model to use (available models depend on configured API keys)           |
-| `resolution`   | `"1K"` \| `"2K"` \| `"4K"`                            | `"1K"`            | Output image resolution                                                       |
+| `resolution`   | `"1K"` \| `"2K"` \| `"4K"` \| `"8K"`                            | `"1K"`            | Output image resolution; 8K requires nano-banana-3                            |
 | `aspectRatio`  | see below                                              | `"1:1"`           | Aspect ratio of the image                                                     |
 | `mode`         | `"image"` \| `"image_and_text"`                        | `"image"`         | Return image only, or image with description (Google models only)             |
-| `background`   | `"auto"` \| `"transparent"` \| `"opaque"`              | `"auto"`          | What the image sits on. `"transparent"` needs a gpt-image model — see below   |
+| `background`   | `"auto"` \| `"transparent"` \| `"opaque"`              | `"auto"`          | What the image sits on. `"transparent"` needs a gpt-image model or nano-banana-3 — see below   |
 | `thinking`     | `"none"` \| `"auto"`                                   | `"auto"`          | Controls model thinking (Google models only)                                  |
 | `outputDir`    | `string`                                               | `"."`             | Directory where images will be saved                                          |
 | `inputImages`  | `string[]`                                             | -                 | File paths of images to send alongside the prompt (Google models, OpenAI gpt-image models via the images.edit endpoint, and Reve via v2 `references`) |
@@ -175,16 +178,10 @@ Add to your `claude_desktop_config.json`:
 `background: "transparent"` saves a PNG with an alpha channel, which is useful for
 cutting out a subject to place on a slide or over another image.
 
-Only the OpenAI gpt-image models can do this. Asking any other model
-(`nano-banana-*`, `flux-2-*`, `reve-image`) for a transparent background **fails
-with an error** rather than quietly returning an opaque image — the request is
-rejected before it is sent, so nothing is spent on it. Writing "transparent
-background" into the prompt does not help either: those providers have no
-transparency mode at all.
-
-`"opaque"` forces a filled background on every provider that reads the field, and
-`"auto"` — the default — leaves the choice to the model, which is what this server
-has always done.
+OpenAI gpt-image models and nano-banana-3 support transparent output. Other
+models reject the request before it is sent. `"opaque"` requests a filled
+background on models that support it; `"auto"` leaves the choice to the model.
+Other providers ignore `"opaque"`.
 
 ### Response
 
