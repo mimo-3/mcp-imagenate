@@ -11,6 +11,7 @@ export interface ResolvedModel {
   maxInputImages?: number;
   /** See `ProviderRegistration.supportsTransparentBackground`. */
   supportsTransparentBackground?: boolean;
+  /** Whether this model accepts 8K output resolution. */
   supports8K?: boolean;
 }
 
