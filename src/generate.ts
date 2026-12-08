@@ -31,12 +31,12 @@ const EXT_TO_MIME: Record<string, string> = {
   gif: "image/gif",
 };
 
-export type Resolution = "1K" | "2K" | "4K";
+export type Resolution = "1K" | "2K" | "4K" | "8K";
 export type AspectRatio = "1:1" | "2:3" | "3:2" | "3:4" | "4:3" | "9:16" | "16:9" | "21:9";
 export type GenerationMode = "image" | "image_and_text";
 export type Thinking = "none" | "auto";
 
-export const RESOLUTIONS: Resolution[] = ["1K", "2K", "4K"];
+export const RESOLUTIONS: Resolution[] = ["1K", "2K", "4K", "8K"];
 export const ASPECT_RATIOS: AspectRatio[] = [
   "1:1",
   "2:3",
@@ -65,7 +65,7 @@ export interface GenerateImageOptions {
    * What the image sits on. Defaults to "auto".
    *
    * "transparent" only reaches providers that declare
-   * `supportsTransparentBackground` (OpenAI gpt-image models); any other model
+   * `supportsTransparentBackground` (OpenAI gpt-image models and nano-banana-3); any other model
    * is rejected rather than quietly handed back an opaque image.
    */
   background?: Background;
@@ -168,7 +168,7 @@ export async function generateImageToDisk(
   // enforced before anything is read, or a caller could exhaust memory with a
   // long list of paths and only hit the limit once every file is already
   // buffered.
-  const { modelId, generate, maxInputImages, supportsTransparentBackground } =
+  const { modelId, generate, maxInputImages, supportsTransparentBackground, supports8K } =
     registry.resolve(model);
 
   // Refuse rather than pass the request on: a provider that ignores the field
@@ -177,9 +177,13 @@ export async function generateImageToDisk(
   if (background === "transparent" && !supportsTransparentBackground) {
     throw new Error(
       `${model} cannot return a transparent background. ` +
-        `Only OpenAI gpt-image models produce an alpha channel; ` +
+        `Only OpenAI gpt-image models and nano-banana-3 produce an alpha channel; ` +
         `use background "auto" or "opaque" with ${model}.`,
     );
+  }
+
+  if (resolution === "8K" && !supports8K) {
+    throw new Error(`${model} does not support 8K resolution; use nano-banana-3 for 8K.`);
   }
 
   if (

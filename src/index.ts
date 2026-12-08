@@ -73,7 +73,7 @@ const GenerateImageSchema = {
     .enum(RESOLUTIONS as [string, ...string[]])
     .default("1K")
     .describe(
-      "Output image resolution. Higher values may not be supported by all models",
+      "Output image resolution. 8K is supported only by nano-banana-3",
     ),
 
   aspectRatio: z
@@ -90,7 +90,7 @@ const GenerateImageSchema = {
           ? `${transparentModels.join(", ")} only`
           : "none of the configured models") +
         " — requesting it on any other model fails with an error rather than returning a silently opaque image. " +
-        "opaque always fills the background; auto lets the model decide",
+        "opaque requests a filled background on supported models; auto lets the model decide",
     ),
 
   mode: z
@@ -140,8 +140,8 @@ server.registerTool(
     description:
       "Generate images using multiple providers (Google Gemini, OpenAI, BFL FLUX, Reve). " +
       "Images are saved to disk and the file paths are returned. " +
-      "Transparent output (background: \"transparent\") requires an OpenAI gpt-image model; " +
-      "the other providers reject it with an error instead of returning an opaque image.",
+      "Transparent output (background: \"transparent\") requires an OpenAI gpt-image model or nano-banana-3; " +
+      "other models reject it with an error instead of returning an opaque image.",
     inputSchema: GenerateImageSchema,
   },
   async ({
@@ -159,7 +159,7 @@ server.registerTool(
       registry,
       prompt,
       model,
-      resolution: resolution as "1K" | "2K" | "4K",
+      resolution: resolution as "1K" | "2K" | "4K" | "8K",
       aspectRatio: aspectRatio as "1:1",
       mode,
       thinking,

@@ -10,6 +10,7 @@ describe("provider creation", () => {
     assert.deepEqual(Object.keys(provider.models), [
       "nano-banana-2",
       "nano-banana-2.1",
+      "nano-banana-3",
       "nano-banana-pro",
     ]);
     assert.equal(typeof provider.generate, "function");
@@ -205,4 +206,14 @@ describe("keysFromEnv", () => {
     const keys = keysFromEnv({} as NodeJS.ProcessEnv);
     assert.deepEqual(keys, {});
   });
+});
+
+it("exposes NB3 capabilities without changing other Google models", () => {
+  const registry = createRegistry({ google: "k" });
+  const nb3 = registry.resolve("nano-banana-3");
+  assert.equal(nb3.modelId, "gemini-nano-banana-3");
+  assert.equal(nb3.supportsTransparentBackground, true);
+  assert.equal(nb3.supports8K, true);
+  assert.equal(nb3.maxInputImages, 14);
+  assert.equal(registry.resolve("nano-banana-2").supports8K, undefined);
 });

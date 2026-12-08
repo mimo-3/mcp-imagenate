@@ -1,12 +1,30 @@
-import { GoogleGenAI } from "@google/genai";
+import { Background as GoogleBackground, GoogleGenAI } from "@google/genai";
+import type { GenerateContentConfig } from "@google/genai";
 import type { GenerateParams, GenerateResult, ProviderRegistration } from "./types.js";
 
 type ContentPart =
   | { text: string }
   | { inlineData: { mimeType: string; data: string } };
 
+const models = {
+  "nano-banana-2": "gemini-3.1-flash-image-preview",
+  "nano-banana-2.1": "gemini-nano-banana-2.1",
+  "nano-banana-3": "gemini-nano-banana-3",
+  "nano-banana-pro": "gemini-3-pro-image-preview",
+};
+
+const modelCapabilities: NonNullable<ProviderRegistration["modelCapabilities"]> = {
+  "nano-banana-3": { supportsTransparentBackground: true, supports8K: true, maxInputImages: 14 },
+};
+
+const backgroundValues = {
+  transparent: GoogleBackground.TRANSPARENT,
+  opaque: GoogleBackground.OPAQUE,
+};
+
 export function createGoogleProvider(apiKey: string): ProviderRegistration {
-  const ai = new GoogleGenAI({ apiKey });
+  // Keep the v1beta endpoint used by SDK 2.31 for image generation.
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta" } });
 
   const generate = async (params: GenerateParams): Promise<GenerateResult> => {
     const contentParts: ContentPart[] = [];
@@ -34,33 +52,36 @@ export function createGoogleProvider(apiKey: string): ProviderRegistration {
     const responseModalities =
       params.mode === "image" ? ["IMAGE"] : ["TEXT", "IMAGE"];
 
-    const config: Record<string, unknown> = {
+    const friendlyName = Object.entries(models).find(([, id]) => id === params.modelId)?.[0];
+    const supportsTransparency = friendlyName && modelCapabilities[friendlyName]?.supportsTransparentBackground;
+    const config: GenerateContentConfig = {
       responseModalities,
       imageConfig: {
         imageSize: params.resolution,
         aspectRatio: params.aspectRatio,
+        ...(supportsTransparency && params.background !== "auto"
+          ? { background: backgroundValues[params.background] }
+          : {}),
       },
       thinkingConfig: {
         thinkingBudget: params.thinking === "none" ? 0 : -1,
       },
     };
 
+    const request = (requestConfig: GenerateContentConfig) => ai.models.generateContent({
+      model: params.modelId,
+      contents: contentParts.length === 1 ? params.prompt : contentParts,
+      config: requestConfig,
+    });
+
     let response;
     try {
-      response = await ai.models.generateContent({
-        model: params.modelId,
-        contents: contentParts.length === 1 ? params.prompt : contentParts,
-        config,
-      });
+      response = await request(config);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (message.includes("thinking")) {
         const { thinkingConfig: _, ...configWithoutThinking } = config;
-        response = await ai.models.generateContent({
-          model: params.modelId,
-          contents: contentParts.length === 1 ? params.prompt : contentParts,
-          config: configWithoutThinking,
-        });
+        response = await request(configWithoutThinking);
       } else {
         // Name the provider rather than restating "image generation failed":
         // every host already frames it that way, so a generic prefix here just
@@ -95,11 +116,8 @@ export function createGoogleProvider(apiKey: string): ProviderRegistration {
   };
 
   return {
-    models: {
-      "nano-banana-2": "gemini-3.1-flash-image-preview",
-      "nano-banana-2.1": "gemini-nano-banana-2.1",
-      "nano-banana-pro": "gemini-3-pro-image-preview",
-    },
+    models,
+    modelCapabilities,
     generate,
   };
 }

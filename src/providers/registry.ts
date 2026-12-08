@@ -11,6 +11,8 @@ export interface ResolvedModel {
   maxInputImages?: number;
   /** See `ProviderRegistration.supportsTransparentBackground`. */
   supportsTransparentBackground?: boolean;
+  /** Whether this model accepts 8K output resolution. */
+  supports8K?: boolean;
 }
 
 /**
@@ -93,6 +95,7 @@ export function createRegistry(keys: ProviderKeys): ImageRegistry {
       if (registration.supportsTransparentBackground !== undefined) {
         entry.supportsTransparentBackground = registration.supportsTransparentBackground;
       }
+      Object.assign(entry, registration.modelCapabilities?.[friendly]);
       entries.set(friendly, entry);
     }
   };
