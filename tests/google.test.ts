@@ -35,3 +35,24 @@ it("preserves generateContent image inputs and settings with GenAI 2", async () 
   assert.equal(result.mimeType, "image/png");
   assert.equal(result.description, "a cat");
 });
+
+it("sends native background only for NB3 and preserves JPEG responses", async () => {
+  const calls: Array<{ generationConfig: { imageConfig: Record<string, unknown> } }> = [];
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    calls.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [
+      { inlineData: { data: Buffer.from("jpeg").toString("base64"), mimeType: "image/jpeg" } },
+    ] } }] }), { headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  const provider = createGoogleProvider("test-key");
+  for (const [modelId, background] of [
+    ["gemini-nano-banana-3", "transparent"],
+    ["gemini-nano-banana-3", "opaque"],
+    ["gemini-nano-banana-3", "auto"],
+    ["gemini-3.1-flash-image-preview", "opaque"],
+  ] as const) {
+    const result = await provider.generate({ prompt: "cat", modelId, resolution: "1K", aspectRatio: "1:1", mode: "image", thinking: "auto", background });
+    assert.equal(result.mimeType, "image/jpeg");
+  }
+  assert.deepEqual(calls.map((call) => call.generationConfig.imageConfig.background), ["transparent", "opaque", undefined, undefined]);
+});
