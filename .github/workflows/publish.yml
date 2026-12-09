@@ -1,0 +1,44 @@
+name: Publish to npm
+
+# Publishes with npm Trusted Publishing (GitHub Actions OIDC). No npm token is stored.
+# Trigger: publish a GitHub Release (not a prerelease) whose tag is v<package.json version>.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the release tag matches package.json and server.json
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          server_version="$(node -p "require('./server.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ] || [ "${server_version}" != "${version}" ]; then
+            echo "Tag ${GITHUB_REF_NAME}, package.json ${version} and server.json ${server_version} must match" >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Trusted Publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@11 && npm --version
+
+      - run: npm ci
+
+      - run: npm test
+
+      - run: npm publish --access public
