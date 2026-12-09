@@ -66,7 +66,7 @@ const GenerateImageSchema = {
     .enum(availableModels as [string, ...string[]])
     .default(defaultModel)
     .describe(
-      "Model to use. Available models depend on configured API keys",
+      `Model to use. Defaults to ${defaultModel}. Available models depend on configured API keys`,
     ),
 
   resolution: z
