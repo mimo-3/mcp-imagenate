@@ -1,6 +1,6 @@
 {
   "name": "mcp-imagenate",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "MCP server and embeddable library for image and video generation using multiple providers (Google Gemini, OpenAI, BFL FLUX, Reve)",
   "keywords": [
     "mcp",
@@ -58,6 +58,6 @@
     "typescript": "^7.0.2"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.24.0"
   }
 }
