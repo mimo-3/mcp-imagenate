@@ -19,7 +19,7 @@ describe("provider creation", () => {
   it("createOpenAIProvider returns expected model names", async () => {
     const { createOpenAIProvider } = await import("../src/providers/openai.js");
     const provider = createOpenAIProvider("test-key");
-    assert.deepEqual(Object.keys(provider.models), ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2"]);
+    assert.deepEqual(Object.keys(provider.models), ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2"]);
     assert.equal(typeof provider.generate, "function");
   });
 
@@ -45,7 +45,7 @@ describe("provider creation", () => {
 describe("createRegistry", () => {
   it("registers only the providers whose key is supplied", () => {
     const registry = createRegistry({ openai: "k" });
-    assert.deepEqual(registry.models, ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2"]);
+    assert.deepEqual(registry.models, ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2"]);
   });
 
   it("returns an empty registry instead of exiting when no keys are given", () => {
@@ -66,7 +66,7 @@ describe("createRegistry", () => {
     const registry = createRegistry({ openai: "k" });
     assert.throws(
       () => registry.resolve("nano-banana-2"),
-      /Available: gpt-image-2\.6-flare, gpt-image-2\.6-sunburst, gpt-image-2\.5-flare, gpt-image-2\.5-sunburst, gpt-image-2$/,
+      /Available: gpt-image-2\.6-sunburst, gpt-image-2\.6-flare, gpt-image-2\.5-flare, gpt-image-2\.5-sunburst, gpt-image-2$/,
     );
   });
 
@@ -81,12 +81,12 @@ describe("createRegistry", () => {
   it("keeps registries independent of one another", () => {
     const openaiOnly = createRegistry({ openai: "k" });
     createRegistry({ google: "k", flux: "k" });
-    assert.deepEqual(openaiOnly.models, ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2"]);
+    assert.deepEqual(openaiOnly.models, ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2"]);
   });
 
-  it("prefers gpt-image-2.6-flare as the default when several providers are configured", () => {
+  it("prefers gpt-image-2.6-sunburst as the default when several providers are configured", () => {
     const registry = createRegistry({ google: "k", openai: "k", flux: "k", reve: "k" });
-    assert.equal(registry.defaultModel, "gpt-image-2.6-flare");
+    assert.equal(registry.defaultModel, "gpt-image-2.6-sunburst");
   });
 
   it("puts the default first among the OpenAI models", () => {
