@@ -98,8 +98,8 @@ export function createOpenAIProvider(apiKey: string): ProviderRegistration {
       // agree with the default when OpenAI is the first configured provider.
       // At low/medium quality, 2.6 uses about 3–4x the output tokens of 2.5;
       // at high quality, usage is nearly equal.
-      "gpt-image-2.6-flare": "gpt-image-2.6-flare",
       "gpt-image-2.6-sunburst": "gpt-image-2.6-sunburst",
+      "gpt-image-2.6-flare": "gpt-image-2.6-flare",
       "gpt-image-2.5-flare": "gpt-image-2.5-flare",
       "gpt-image-2.5-sunburst": "gpt-image-2.5-sunburst",
       "gpt-image-2": "gpt-image-2",
