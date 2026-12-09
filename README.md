@@ -33,8 +33,8 @@ see [Tool: `generate_video`](#tool-generate_video).
 
 | Name                     | Model ID                 | Best for                                    |
 | ------------------------ | ------------------------ | ------------------------------------------- |
-| `gpt-image-2.6-flare`    | `gpt-image-2.6-flare`    | Fast generation. The default here                           |
-| `gpt-image-2.6-sunburst` | `gpt-image-2.6-sunburst` | Fine detail and precise edits                               |
+| `gpt-image-2.6-sunburst` | `gpt-image-2.6-sunburst` | Fine detail and precise edits. The default here             |
+| `gpt-image-2.6-flare`    | `gpt-image-2.6-flare`    | Fast generation                                             |
 | `gpt-image-2.5-flare`    | `gpt-image-2.5-flare`    | Previous generation, fast generation                        |
 | `gpt-image-2.5-sunburst` | `gpt-image-2.5-sunburst` | Previous generation, precise edits                          |
 | `gpt-image-2`            | `gpt-image-2`            | Previous generation                                         |
@@ -160,7 +160,7 @@ Add to your `claude_desktop_config.json`:
 | Parameter      | Type                                                   | Default           | Description                                                                   |
 | -------------- | ------------------------------------------------------ | ----------------- | ----------------------------------------------------------------------------- |
 | `prompt`       | `string` (1-32,000 chars)                              | -                 | Text prompt describing the image                                              |
-| `model`        | see Models above                                       | `"gpt-image-2.6-flare"` | Model to use (available models depend on configured API keys)           |
+| `model`        | see Models above                                       | `"gpt-image-2.6-sunburst"` | Model to use (available models depend on configured API keys)           |
 | `resolution`   | `"1K"` \| `"2K"` \| `"4K"` \| `"8K"`                            | `"1K"`            | Output image resolution; 8K requires nano-banana-3                            |
 | `aspectRatio`  | see below                                              | `"1:1"`           | Aspect ratio of the image                                                     |
 | `mode`         | `"image"` \| `"image_and_text"`                        | `"image"`         | Return image only, or image with description (Google models only)             |
