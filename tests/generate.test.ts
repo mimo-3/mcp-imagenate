@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { syncBuiltinESMExports } from "node:module";
 
 import { generateImageToDisk } from "../src/generate.js";
+import { generateVideoToDisk } from "../src/generate-video.js";
+import type { VideoRegistry } from "../src/providers/video-registry.js";
 import type { GenerateParams, GenerateResult } from "../src/providers/types.js";
 import type { ImageRegistry } from "../src/providers/registry.js";
 
@@ -82,6 +85,81 @@ describe("generateImageToDisk", () => {
       /outside|changed/,
     );
     assert.deepEqual(fs.readdirSync(other), []);
+  });
+
+  it("rejects a replacement directory at the same path while generating", async () => {
+    const outputDir = path.join(tmpDir, "out");
+    fs.mkdirSync(outputDir);
+    const registry = fakeRegistry({}, () => {
+      fs.renameSync(outputDir, path.join(tmpDir, "original"));
+      fs.mkdirSync(outputDir);
+    });
+    await assert.rejects(
+      generateImageToDisk({ registry, model: "fake-model", prompt: "cat", outputDir }),
+      /changed/,
+    );
+    assert.deepEqual(fs.readdirSync(outputDir), []);
+  });
+
+  for (const kind of ["image", "video"] as const) {
+    it(`rejects a directory redirected immediately before opening a ${kind}`, async () => {
+      const outputDir = path.join(tmpDir, "out");
+      const other = path.join(tmpDir, "other");
+      fs.mkdirSync(outputDir);
+      fs.mkdirSync(other);
+      const originalOpen = fs.promises.open;
+      let opened: Awaited<ReturnType<typeof originalOpen>> | undefined;
+      fs.promises.open = async (...args: Parameters<typeof originalOpen>) => {
+        fs.renameSync(outputDir, path.join(tmpDir, "original"));
+        fs.symlinkSync(other, outputDir, "junction");
+        opened = await originalOpen(...args);
+        return opened;
+      };
+      syncBuiltinESMExports();
+      try {
+        const operation = kind === "image"
+          ? generateImageToDisk({ registry: fakeRegistry(), model: "fake-model", prompt: "cat", outputDir })
+          : generateVideoToDisk({
+              registry: { resolve: () => ({ modelId: "fake-video", generate: async () => ({ video: Buffer.from("video"), mimeType: "video/mp4" }) }) } as unknown as VideoRegistry,
+              model: "fake-video", prompt: "cat", outputDir,
+            });
+        await assert.rejects(operation, /changed/);
+        const files = fs.readdirSync(other);
+        assert.equal(files.length, 1);
+        assert.equal(fs.statSync(path.join(other, files[0])).size, 0);
+        assert.ok(opened);
+        await assert.rejects(opened.stat(), /closed|EBADF/i);
+      } finally {
+        fs.promises.open = originalOpen;
+        syncBuiltinESMExports();
+      }
+    });
+  }
+
+  it("rejects a replaced file after opening without writing or unlinking it", async () => {
+    const originalOpen = fs.promises.open;
+    let moved = "";
+    let replacement = "";
+    fs.promises.open = async (...args: Parameters<typeof originalOpen>) => {
+      const handle = await originalOpen(...args);
+      replacement = String(args[0]);
+      moved = path.join(tmpDir, "opened-file");
+      fs.renameSync(replacement, moved);
+      fs.writeFileSync(replacement, "keep");
+      return handle;
+    };
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(
+        generateImageToDisk({ registry: fakeRegistry(), model: "fake-model", prompt: "cat", outputDir: tmpDir }),
+        /changed/,
+      );
+      assert.equal(fs.readFileSync(replacement, "utf8"), "keep");
+      assert.equal(fs.statSync(moved).size, 0);
+    } finally {
+      fs.promises.open = originalOpen;
+      syncBuiltinESMExports();
+    }
   });
 
   it("writes the returned image and reports its path", async () => {
