@@ -84,6 +84,10 @@ async function pollForResult(
       return checkedUrl(data.result?.sample, "image download");
     }
     if (data?.status === "Error") throw new Error("FLUX generation failed");
+    // Terminal responses from /v1/get_result. Only echo known status names.
+    if (["Task not found", "Request Moderated", "Content Moderated", "No Card Generated"].includes(data?.status ?? "")) {
+      throw new Error(`FLUX generation failed: ${data.status}`);
+    }
     if (typeof data?.status !== "string" || !data.status.trim()) {
       throw new Error("Invalid FLUX polling status");
     }
