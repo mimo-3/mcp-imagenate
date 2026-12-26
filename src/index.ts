@@ -134,6 +134,51 @@ const server = new McpServer({
 });
 
 server.registerTool(
+  "list_models",
+  {
+    title: "List Models",
+    description:
+      "List the image and video models available for the configured API keys, along with their defaults and capabilities, without calling any external APIs.",
+    inputSchema: {},
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  async () => {
+    const catalog = {
+      images: {
+        defaultModel,
+        models: availableModels.map((name) => {
+          const model = registry.resolve(name);
+          return {
+            name,
+            modelId: model.modelId,
+            supportsTransparentBackground: model.supportsTransparentBackground ?? false,
+            supports8K: model.supports8K ?? false,
+            maxInputImages: model.maxInputImages ?? null,
+          };
+        }),
+      },
+      videos: {
+        defaultModel: videoRegistry.defaultModel ?? null,
+        models: videoRegistry.models.map((name) => {
+          const model = videoRegistry.resolve(name);
+          return {
+            name,
+            modelId: model.modelId,
+            minDurationSeconds: model.minDurationSeconds,
+            maxDurationSeconds: model.maxDurationSeconds,
+            maxInputImages: model.maxInputImages ?? null,
+          };
+        }),
+      },
+    };
+    return {
+      content: [{ type: "text" as const, text: JSON.stringify(catalog, null, 2) }],
+      structuredContent: catalog,
+    };
+  },
+);
+
+server.registerTool(
   "generate_image",
   {
     title: "Generate Image",
