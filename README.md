@@ -153,6 +153,19 @@ Add to your `claude_desktop_config.json`:
 
 \* At least one provider API key must be set.
 
+## Tool: `list_models`
+
+Takes no parameters. Returns the image and video models available for the
+configured API keys, along with their defaults and capabilities, without calling
+any external APIs. The JSON response has `images` and `videos` sections, each with
+a `defaultModel` and a `models` array.
+
+- `defaultModel`: default model name for that category, or `null` when none is available.
+- `name` / `modelId`: pass `name` as the `model` parameter to `generate_image` or `generate_video`; `modelId` is the provider's model identifier.
+- `supportsTransparentBackground` / `supports8K` (images): whether the model supports `background: "transparent"` and `resolution: "8K"`.
+- `minDurationSeconds` / `maxDurationSeconds` (videos): allowed `durationSeconds` range for a single request.
+- `maxInputImages` (images and videos): maximum number of `inputImages` accepted. `0` means reference images are not supported; `null` means this server does not define an upper limit (not necessarily unlimited on the provider side).
+
 ## Tool: `generate_image`
 
 ### Parameters
