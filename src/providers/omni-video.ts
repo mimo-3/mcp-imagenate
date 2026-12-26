@@ -74,6 +74,58 @@ async function readErrorMessage(response: Response): Promise<string> {
   return text || response.statusText;
 }
 
+const MAX_DOWNLOAD_REDIRECTS = 3;
+
+async function downloadVideo(
+  fetchImpl: typeof fetch,
+  apiOrigin: string,
+  apiKey: string,
+  uri: string,
+): Promise<Buffer> {
+  let url = typeof uri === "string" ? URL.parse(uri) : null;
+  let leftApi = false;
+  for (let redirects = 0; ; redirects++) {
+    if (!url || url.username || url.password || !["https:", "http:"].includes(url.protocol)) {
+      throw new Error("Unexpected Gemini Omni download URL");
+    }
+    // Only the configured API may supply the initial file. Google can then
+    // redirect to a signed storage URL, which needs no API key.
+    const isApi = !leftApi && url.origin === apiOrigin;
+    const isStorage = redirects > 0 && url.protocol === "https:" && !url.port && (
+      url.hostname === "storage.googleapis.com" ||
+      url.hostname.endsWith(".storage.googleapis.com") ||
+      url.hostname.endsWith(".googleusercontent.com")
+    );
+    if (!isApi && !isStorage) throw new Error("Unexpected Gemini Omni download URL");
+    if (!isApi) leftApi = true;
+
+    const response = await fetchImpl(url.href, {
+      redirect: "manual",
+      headers: isApi ? { "x-goog-api-key": apiKey } : undefined,
+    });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      await response.body?.cancel();
+      if (redirects >= MAX_DOWNLOAD_REDIRECTS) {
+        throw new Error("Too many Gemini Omni download redirects");
+      }
+      const location = response.headers.get("location");
+      url = location ? URL.parse(location, url) : null;
+      continue;
+    }
+    if (!response.ok) {
+      // A storage error can include the signed URL. Keep it out of tool logs.
+      if (!isApi) {
+        await response.body?.cancel();
+        throw new Error(`Gemini Omni video download failed (${response.status})`);
+      }
+      throw new Error(
+        `Gemini Omni video download failed (${response.status}): ${await readErrorMessage(response)}`,
+      );
+    }
+    return Buffer.from(await response.arrayBuffer());
+  }
+}
+
 export function createOmniVideoProvider(
   apiKey: string,
   options: OmniVideoProviderOptions = {},
@@ -109,6 +161,7 @@ export function createOmniVideoProvider(
     try {
       response = await fetchImpl(`${baseUrl}/interactions`, {
         method: "POST",
+        redirect: "error",
         headers,
         body: JSON.stringify(body),
       });
@@ -150,16 +203,7 @@ export function createOmniVideoProvider(
     if (video.data) {
       bytes = Buffer.from(video.data, "base64");
     } else if (video.uri) {
-      // The file endpoint wants the same key header; a bare GET is refused.
-      const download = await fetchImpl(video.uri, {
-        headers: { "x-goog-api-key": apiKey },
-      });
-      if (!download.ok) {
-        throw new Error(
-          `Gemini Omni video download failed (${download.status}): ${await readErrorMessage(download)}`,
-        );
-      }
-      bytes = Buffer.from(await download.arrayBuffer());
+      bytes = await downloadVideo(fetchImpl, new URL(baseUrl).origin, apiKey, video.uri);
     } else {
       throw new Error("Video content had neither inline data nor a download uri");
     }
