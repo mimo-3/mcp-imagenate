@@ -49,6 +49,46 @@ afterEach(() => {
 });
 
 describe("generateVideoToDisk", () => {
+  it("does not start generation when the output directory is a file", async () => {
+    const outputDir = path.join(tmpDir, "occupied");
+    fs.writeFileSync(outputDir, "keep");
+    let calls = 0;
+    await assert.rejects(
+      generateVideoToDisk({
+        registry: fakeRegistry({}, () => { calls++; }),
+        model: "fake-video",
+        prompt: "a cat",
+        outputDir,
+      }),
+      /EEXIST|ENOTDIR/,
+    );
+    assert.equal(calls, 0);
+    assert.equal(fs.readFileSync(outputDir, "utf8"), "keep");
+  });
+
+  it("rejects a directory redirected outside the base while generating", async () => {
+    const base = path.join(tmpDir, "base");
+    const outputDir = path.join(base, "out");
+    const other = path.join(tmpDir, "other");
+    fs.mkdirSync(other);
+    fs.mkdirSync(outputDir, { recursive: true });
+    const registry = fakeRegistry({}, () => {
+      fs.rmdirSync(outputDir);
+      fs.symlinkSync(other, outputDir, "junction");
+    });
+    await assert.rejects(
+      generateVideoToDisk({
+        registry,
+        model: "fake-video",
+        prompt: "a cat",
+        outputBaseDir: base,
+        outputDir: "out",
+      }),
+      /outside|changed/,
+    );
+    assert.deepEqual(fs.readdirSync(other), []);
+  });
+
   it("writes the clip as .mp4 and reports the provider model id", async () => {
     const outcome = await generateVideoToDisk({
       registry: fakeRegistry(),

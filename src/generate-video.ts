@@ -4,9 +4,7 @@
  * duration and a playback resolution, not a 1K/2K/4K size or a background.
  */
 
-import * as crypto from "crypto";
-import * as fs from "fs";
-import * as path from "path";
+import { prepareOutput } from "./output.js";
 import { readInputImages } from "./generate.js";
 import type { VideoRegistry } from "./providers/video-registry.js";
 import type { VideoAspectRatio, VideoResolution } from "./providers/video-types.js";
@@ -104,6 +102,7 @@ export async function generateVideoToDisk(
       ? await readInputImages(inputImages, outputBaseDir)
       : { buffers: [], mimeTypes: [] };
 
+  const save = await prepareOutput(resolvedDir, outputBaseDir);
   const result = await generate({
     prompt,
     modelId,
@@ -115,12 +114,8 @@ export async function generateVideoToDisk(
     previousInteractionId,
   });
 
-  await fs.promises.mkdir(resolvedDir, { recursive: true });
-
   const ext = MIME_TO_EXT[result.mimeType] ?? "mp4";
-  const uid = crypto.randomUUID().slice(0, 8);
-  const savedFile = path.join(resolvedDir, `${Date.now()}-${uid}.${ext}`);
-  await fs.promises.writeFile(savedFile, result.video);
+  const savedFile = await save(result.video, ext);
 
   const outcome: GenerateVideoOutcome = {
     model: modelId,

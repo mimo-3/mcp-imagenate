@@ -7,7 +7,7 @@
  * in one place instead of being reimplemented per host.
  */
 
-import * as crypto from "crypto";
+import { prepareOutput } from "./output.js";
 import * as fs from "fs";
 import * as path from "path";
 import type { ImageRegistry } from "./providers/registry.js";
@@ -201,6 +201,7 @@ export async function generateImageToDisk(
       ? await readInputImages(inputImages, outputBaseDir)
       : { buffers: [], mimeTypes: [] };
 
+  const save = await prepareOutput(resolvedDir, outputBaseDir);
   const result = await generate({
     prompt,
     modelId,
@@ -213,17 +214,11 @@ export async function generateImageToDisk(
     inputImageMimeTypes: mimeTypes.length > 0 ? mimeTypes : undefined,
   });
 
-  await fs.promises.mkdir(resolvedDir, { recursive: true });
-
   const savedFiles: string[] = [];
   const ext = MIME_TO_EXT[result.mimeType] ?? "png";
 
   for (const imageBuffer of result.images) {
-    const uid = crypto.randomUUID().slice(0, 8);
-    const filename = `${Date.now()}-${uid}.${ext}`;
-    const filePath = path.join(resolvedDir, filename);
-    await fs.promises.writeFile(filePath, imageBuffer);
-    savedFiles.push(filePath);
+    savedFiles.push(await save(imageBuffer, ext));
   }
 
   const outcome: GenerateImageOutcome = {
