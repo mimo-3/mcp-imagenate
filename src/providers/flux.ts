@@ -1,24 +1,41 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { GenerateParams, GenerateResult, ProviderRegistration } from "./types.js";
 
-const ALLOWED_HOST_PATTERNS = [
-  (h: string) => h === "api.bfl.ai" || h.endsWith(".bfl.ai"),
-  (h: string) => h.endsWith(".blob.core.windows.net") && h.startsWith("bfl"),
-];
+// Allow two minutes of polling plus time for submission and download.
+const REQUEST_TIMEOUT_MS = 180_000;
 
-function assertBflUrl(url: string, label: string): void {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new Error(`Invalid ${label} URL received from FLUX API`);
+function checkedUrl(value: unknown, purpose: "polling" | "image download"): string {
+  const url = typeof value === "string" ? URL.parse(value) : null;
+  if (!url) throw new Error(`Invalid ${purpose} URL received from FLUX API`);
+
+  // Only the API receives x-key. Blob storage is for unauthenticated downloads.
+  const api = url.hostname.endsWith(".bfl.ai");
+  const storage = purpose === "image download" &&
+    url.hostname.startsWith("bfl") && url.hostname.endsWith(".blob.core.windows.net");
+  if (url.protocol !== "https:" || url.port || url.username || url.password || !(api || storage)) {
+    throw new Error(`${purpose} URL points to unexpected origin`);
   }
-  if (
-    parsed.protocol !== "https:" ||
-    !ALLOWED_HOST_PATTERNS.some((p) => p(parsed.hostname))
-  ) {
-    throw new Error(
-      `${label} URL points to unexpected origin: ${parsed.origin}`,
-    );
+  return url.href;
+}
+
+async function request(stage: string, url: string, init: RequestInit): Promise<Response> {
+  // Redirects would skip the destination check above. Never include arbitrary
+  // response bodies (which can contain prompts) in MCP errors.
+  const response = await fetch(url, { ...init, redirect: "error" });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`FLUX ${stage} failed: ${response.status}`);
+  }
+  return response;
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch (error) {
+    // JSON.parse errors can include a snippet of the original response.
+    if (error instanceof SyntaxError) throw new Error("Invalid JSON received from FLUX API");
+    throw error;
   }
 }
 
@@ -55,30 +72,21 @@ function resolveWidthHeight(
 async function pollForResult(
   pollingUrl: string,
   apiKey: string,
-  maxAttempts = 60,
-  intervalMs = 2000,
+  signal: AbortSignal,
 ): Promise<string> {
-  for (let i = 0; i < maxAttempts; i++) {
-    const resp = await fetch(pollingUrl, {
+  for (let i = 0; i < 60; i++) {
+    const resp = await request("polling", pollingUrl, {
       headers: { accept: "application/json", "x-key": apiKey },
+      signal,
     });
-    if (!resp.ok) {
-      throw new Error(`FLUX polling failed: ${resp.status} ${resp.statusText}`);
+    const data = await readJson(resp) as { status?: string; result?: { sample?: string } };
+    if (data?.status === "Ready") {
+      return checkedUrl(data.result?.sample, "image download");
     }
-    const data = (await resp.json()) as {
-      status: string;
-      result?: { sample: string };
-      error?: string;
-    };
+    if (data?.status === "Error") throw new Error("FLUX generation failed");
+    if (!data?.status) throw new Error("Missing FLUX polling status");
 
-    if (data.status === "Ready") {
-      return data.result!.sample;
-    }
-    if (data.status === "Error") {
-      throw new Error(`FLUX generation failed: ${data.error ?? "unknown error"}`);
-    }
-
-    await new Promise((r) => setTimeout(r, intervalMs));
+    await delay(2000, undefined, { signal });
   }
   throw new Error("FLUX generation timed out after polling");
 }
@@ -99,10 +107,13 @@ export function createFluxProvider(apiKey: string): ProviderRegistration {
       params.aspectRatio,
     );
 
-    const submitResp = await fetch(
+    const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const submitResp = await request(
+      "submit",
       `https://api.bfl.ai/v1/flux-2-${params.modelId}`,
       {
         method: "POST",
+        signal,
         headers: {
           accept: "application/json",
           "Content-Type": "application/json",
@@ -117,23 +128,10 @@ export function createFluxProvider(apiKey: string): ProviderRegistration {
       },
     );
 
-    if (!submitResp.ok) {
-      const body = await submitResp.text();
-      throw new Error(`FLUX submit failed: ${submitResp.status} ${body}`);
-    }
-
-    const { polling_url } = (await submitResp.json()) as {
-      polling_url: string;
-    };
-    assertBflUrl(polling_url, "polling");
-
-    const imageUrl = await pollForResult(polling_url, apiKey);
-    assertBflUrl(imageUrl, "image download");
-
-    const imageResp = await fetch(imageUrl);
-    if (!imageResp.ok) {
-      throw new Error(`Failed to download FLUX image: ${imageResp.status}`);
-    }
+    const submission = await readJson(submitResp) as { polling_url?: string };
+    const pollingUrl = checkedUrl(submission?.polling_url, "polling");
+    const imageUrl = await pollForResult(pollingUrl, apiKey, signal);
+    const imageResp = await request("download", imageUrl, { signal });
     const buffer = Buffer.from(await imageResp.arrayBuffer());
 
     return { images: [buffer], mimeType: "image/png" };
