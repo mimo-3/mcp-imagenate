@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createOmniVideoProvider } from "../src/providers/omni-video.js";
 import type { VideoGenerateParams } from "../src/providers/video-types.js";
 
+const FILE_URL = "https://generativelanguage.googleapis.com/v1beta/files/abc:download?alt=media";
 const MP4 = Buffer.from("fake-mp4-bytes");
 
 function baseParams(overrides: Partial<VideoGenerateParams> = {}): VideoGenerateParams {
@@ -68,6 +69,7 @@ describe("createOmniVideoProvider", () => {
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, "https://generativelanguage.googleapis.com/v1beta/interactions");
     assert.equal(calls[0].init?.method, "POST");
+    assert.equal(calls[0].init?.redirect, "error");
     assert.equal((calls[0].init?.headers as Record<string, string>)["x-goog-api-key"], "secret");
     const body = JSON.parse(String(calls[0].init?.body));
     assert.equal(body.model, "gemini-omni-1.1-flash");
@@ -132,7 +134,7 @@ describe("createOmniVideoProvider", () => {
       () =>
         json(
           interactionJson([
-            { type: "video", uri: "https://files.example/abc:download?alt=media", mime_type: "video/mp4" },
+            { type: "video", uri: FILE_URL, mime_type: "video/mp4" },
           ]),
         ),
       () => new Response(MP4, { status: 200 }),
@@ -143,9 +145,96 @@ describe("createOmniVideoProvider", () => {
 
     const body = JSON.parse(String(calls[0].init?.body));
     assert.equal(body.response_format.duration, "8s");
-    assert.equal(calls[1].url, "https://files.example/abc:download?alt=media");
+    assert.equal(calls[1].url, FILE_URL);
+    assert.equal(calls[1].init?.redirect, "manual");
     assert.equal((calls[1].init?.headers as Record<string, string>)["x-goog-api-key"], "secret");
     assert.deepEqual(result.video, MP4);
+  });
+
+  for (const uri of [
+    "https://files.example/clip",
+    "http://generativelanguage.googleapis.com/file",
+    "https://generativelanguage.googleapis.com:8443/file",
+    "https://user@generativelanguage.googleapis.com/file",
+    "not a URL",
+  ]) {
+    it(`rejects an unexpected download URI before fetching it: ${uri}`, async () => {
+      const { fetchImpl, calls } = fakeFetch([
+        () => json(interactionJson([{ type: "video", uri }])),
+      ]);
+      const reg = createOmniVideoProvider("secret", { fetch: fetchImpl });
+      await assert.rejects(reg.generate(baseParams()), { message: "Unexpected Gemini Omni download URL" });
+      assert.equal(calls.length, 1);
+    });
+  }
+
+  it("uses the configured origin and resolves local redirects against the current download", async () => {
+    const { fetchImpl, calls } = fakeFetch([
+      () => json(interactionJson([{ type: "video", uri: "https://proxy.example/files/1" }])),
+      () => new Response(null, { status: 307, headers: { Location: "2" } }),
+      () => new Response(MP4),
+    ]);
+    const reg = createOmniVideoProvider("secret", { fetch: fetchImpl, baseUrl: "https://proxy.example/v1beta" });
+    assert.deepEqual((await reg.generate(baseParams())).video, MP4);
+    assert.equal(calls[2].url, "https://proxy.example/files/2");
+    assert.equal(new Headers(calls[2].init?.headers).get("x-goog-api-key"), "secret");
+  });
+
+  it("follows a Google storage redirect without forwarding the API key", async () => {
+    const location = "https://storage.googleapis.com/clips/abc?signature=temporary";
+    const { fetchImpl, calls } = fakeFetch([
+      () => json(interactionJson([{ type: "video", uri: FILE_URL }])),
+      () => Response.redirect(location, 302),
+      () => new Response(MP4),
+    ]);
+    const reg = createOmniVideoProvider("secret", { fetch: fetchImpl });
+    assert.deepEqual((await reg.generate(baseParams())).video, MP4);
+    assert.equal(calls[2].url, location);
+    assert.equal(calls[2].init?.redirect, "manual");
+    assert.equal(new Headers(calls[2].init?.headers).has("x-goog-api-key"), false);
+  });
+
+  it("does not let storage redirects start another authenticated request", async () => {
+    const { fetchImpl, calls } = fakeFetch([
+      () => json(interactionJson([{ type: "video", uri: FILE_URL }])),
+      () => Response.redirect("https://storage.googleapis.com/clips/abc", 302),
+      () => Response.redirect(FILE_URL, 302),
+    ]);
+    const reg = createOmniVideoProvider("secret", { fetch: fetchImpl });
+    await assert.rejects(reg.generate(baseParams()), /Unexpected Gemini Omni download URL/);
+    assert.equal(calls.length, 3);
+  });
+
+  it("does not echo storage errors into tool logs", async () => {
+    const { fetchImpl } = fakeFetch([
+      () => json(interactionJson([{ type: "video", uri: FILE_URL }])),
+      () => Response.redirect("https://cdn.googleusercontent.com/video", 302),
+      () => new Response("private signature", { status: 403 }),
+    ]);
+    const reg = createOmniVideoProvider("secret", { fetch: fetchImpl });
+    await assert.rejects(reg.generate(baseParams()), { message: "Gemini Omni video download failed (403)" });
+  });
+
+  for (const location of [null, "https://other.example/clip", "http://storage.googleapis.com/clip"]) {
+    it(`stops before following an invalid download redirect: ${location}`, async () => {
+      const { fetchImpl, calls } = fakeFetch([
+        () => json(interactionJson([{ type: "video", uri: FILE_URL }])),
+        () => new Response(null, { status: 302, headers: location ? { Location: location } : {} }),
+      ]);
+      const reg = createOmniVideoProvider("secret", { fetch: fetchImpl });
+      await assert.rejects(reg.generate(baseParams()), /Unexpected Gemini Omni download URL/);
+      assert.equal(calls.length, 2);
+    });
+  }
+
+  it("bounds download redirects", async () => {
+    const { fetchImpl, calls } = fakeFetch([
+      () => json(interactionJson([{ type: "video", uri: FILE_URL }])),
+      ...Array.from({ length: 4 }, () => () => Response.redirect(FILE_URL, 307)),
+    ]);
+    const reg = createOmniVideoProvider("secret", { fetch: fetchImpl });
+    await assert.rejects(reg.generate(baseParams()), /Too many Gemini Omni download redirects/);
+    assert.equal(calls.length, 5);
   });
 
   it("passes previous_interaction_id through for extensions", async () => {
@@ -197,7 +286,7 @@ describe("createOmniVideoProvider", () => {
 
   it("fails when the download behind a uri is refused", async () => {
     const { fetchImpl } = fakeFetch([
-      () => json(interactionJson([{ type: "video", uri: "https://files.example/x" }])),
+      () => json(interactionJson([{ type: "video", uri: FILE_URL }])),
       () => new Response("forbidden", { status: 403 }),
     ]);
     const reg = createOmniVideoProvider("k", { fetch: fetchImpl });
