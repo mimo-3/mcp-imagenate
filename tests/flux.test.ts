@@ -88,3 +88,17 @@ for (const status of [true, "  "]) {
     assert.equal(calls.length, 2);
   });
 }
+
+for (const status of ["Task not found", "Request Moderated", "Content Moderated", "No Card Generated"]) {
+  it(`stops polling after a terminal FLUX result: ${status}`, async (t) => {
+    const calls = mockFetch(t, submitted(), Response.json({ status, error: "private detail" }));
+    await assert.rejects(generate(), { message: `FLUX generation failed: ${status}` });
+    assert.equal(calls.length, 2);
+  });
+}
+
+it("still polls while FLUX is generating", async (t) => {
+  const calls = mockFetch(t, submitted(), Response.json({ status: "Generating" }), ready(), new Response("image"));
+  assert.deepEqual((await generate()).images, [Buffer.from("image")]);
+  assert.equal(calls.length, 4);
+});
