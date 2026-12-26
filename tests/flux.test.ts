@@ -80,3 +80,11 @@ it("keeps malformed response text out of JSON errors", async (t) => {
   mockFetch(t, new Response("private detail"));
   await assert.rejects(generate(), { message: "Invalid JSON received from FLUX API" });
 });
+
+for (const status of [true, "  "]) {
+  it(`stops on an invalid polling status: ${JSON.stringify(status)}`, async (t) => {
+    const calls = mockFetch(t, submitted(), Response.json({ status }));
+    await assert.rejects(generate(), /Invalid FLUX polling status/);
+    assert.equal(calls.length, 2);
+  });
+}

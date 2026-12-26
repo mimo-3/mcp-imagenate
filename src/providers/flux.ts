@@ -84,7 +84,9 @@ async function pollForResult(
       return checkedUrl(data.result?.sample, "image download");
     }
     if (data?.status === "Error") throw new Error("FLUX generation failed");
-    if (!data?.status) throw new Error("Missing FLUX polling status");
+    if (typeof data?.status !== "string" || !data.status.trim()) {
+      throw new Error("Invalid FLUX polling status");
+    }
 
     await delay(2000, undefined, { signal });
   }
