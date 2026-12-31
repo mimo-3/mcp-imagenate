@@ -146,5 +146,6 @@ export function createFluxProvider(apiKey: string): ProviderRegistration {
       "flux-2-max": "max",
     },
     generate,
+    maxInputImages: 0,
   };
 }
